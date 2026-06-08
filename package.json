@@ -8,7 +8,10 @@
     "typecheck": "tsc --noEmit",
     "db:schema": "wrangler d1 execute agent-rl-db --file schema.sql --remote",
     "db:seed": "node --experimental-strip-types scripts/seed-gaia.ts",
-    "db:stats": "wrangler d1 execute agent-rl-db --command 'SELECT level, COUNT(*) as n FROM gaia_questions GROUP BY level' --remote"
+    "db:stats": "wrangler d1 execute agent-rl-db --command 'SELECT level, COUNT(*) as n FROM gaia_questions GROUP BY level' --remote",
+    "dev:ui": "cd frontend && npm run dev",
+    "build:ui": "cd frontend && npm install && npm run build",
+    "build": "npm run build:ui && wrangler deploy"
   },
   "dependencies": {
     "agents": "^0.14.2"
