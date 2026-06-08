@@ -1,0 +1,14 @@
+{
+  "name": "agent-rl",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "EnvironmentAgent", "class_name": "EnvironmentAgent" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["EnvironmentAgent"] }
+  ]
+}
