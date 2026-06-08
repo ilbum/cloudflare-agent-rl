@@ -3,6 +3,7 @@ import type { Action, EnvState, StepResult, TaskConfig, TrajectoryStep } from ".
 
 export interface Env {
   EnvironmentAgent: DurableObjectNamespace<EnvironmentAgent>;
+  AI: Ai;
 }
 
 export class EnvironmentAgent extends Agent<Env, EnvState> {
