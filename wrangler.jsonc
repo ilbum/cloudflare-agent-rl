@@ -6,6 +6,13 @@
   "ai": {
     "binding": "AI"
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agent-rl-db",
+      "database_id": "8f03ba31-3152-4098-866d-fa3023f03ffe"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "EnvironmentAgent", "class_name": "EnvironmentAgent" }

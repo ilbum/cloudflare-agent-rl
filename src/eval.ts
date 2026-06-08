@@ -1,25 +1,28 @@
 import type { Env } from "./environment-agent";
+import { getQuestions, saveResult } from "./db";
 
-// Three hardcoded GAIA Level 1 questions — no tools required, short exact answers.
-// These are replaced by real dataset questions in Day 2.
-export const SAMPLE_QUESTIONS = [
+// Fallback used only when D1 has no questions yet (before seeding).
+const SAMPLE_QUESTIONS = [
   {
     id: "sample-1",
     level: 1,
     question: "What is the IATA airport code for Charles de Gaulle Airport?",
     expected_answer: "CDG",
+    file_name: null,
   },
   {
     id: "sample-2",
     level: 1,
     question: "How many bones are in the adult human body?",
     expected_answer: "206",
+    file_name: null,
   },
   {
     id: "sample-3",
     level: 1,
     question: "In what year did the Berlin Wall fall?",
     expected_answer: "1989",
+    file_name: null,
   },
 ];
 
@@ -46,19 +49,45 @@ const SYSTEM_PROMPT =
   "No explanation. No punctuation unless it is part of the answer. " +
   "Be as short as possible — a number, a word, or a short phrase.";
 
-function normalize(s: string): string {
-  return s
-    .trim()
-    .toLowerCase()
-    .replace(/[.,!?;:]+$/, ""); // strip trailing punctuation
+export function scoreAnswer(
+  agentAnswer: string,
+  expectedAnswer: string
+): boolean {
+  const norm = (s: string) =>
+    s
+      .trim()
+      .toLowerCase()
+      .replace(/[.,!?;:]+$/, "");
+  return norm(agentAnswer) === norm(expectedAnswer);
 }
 
-export function scoreAnswer(agentAnswer: string, expectedAnswer: string): boolean {
-  return normalize(agentAnswer) === normalize(expectedAnswer);
+async function runSingleQuestion(
+  env: Env,
+  modelId: string,
+  question: string
+): Promise<{ agentAnswer: string; latencyMs: number }> {
+  const t0 = Date.now();
+  const aiResponse = await env.AI.run(
+    modelId as "@cf/meta/llama-3.1-8b-instruct",
+    {
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: question },
+      ],
+    }
+  );
+  return {
+    agentAnswer:
+      (aiResponse as { response?: string }).response?.trim() ?? "",
+    latencyMs: Date.now() - t0,
+  };
 }
 
 // POST /api/eval  { modelId, question, expectedAnswer }
-export async function handleEval(request: Request, env: Env): Promise<Response> {
+export async function handleEval(
+  request: Request,
+  env: Env
+): Promise<Response> {
   let body: { modelId?: string; question?: string; expectedAnswer?: string };
   try {
     body = (await request.json()) as typeof body;
@@ -74,69 +103,79 @@ export async function handleEval(request: Request, env: Env): Promise<Response> 
     );
   }
 
-  const t0 = Date.now();
-
-  const aiResponse = await env.AI.run(
-    modelId as "@cf/meta/llama-3.1-8b-instruct",
-    {
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: question },
-      ],
-    }
+  const { agentAnswer, latencyMs } = await runSingleQuestion(
+    env,
+    modelId,
+    question
   );
-
-  const latencyMs = Date.now() - t0;
-  const agentAnswer =
-    (aiResponse as { response?: string }).response?.trim() ?? "";
   const isCorrect = scoreAnswer(agentAnswer, expectedAnswer);
 
   return Response.json({ agentAnswer, isCorrect, latencyMs, expectedAnswer });
 }
 
-// POST /api/eval/batch  { modelId }  — runs all SAMPLE_QUESTIONS in parallel
+// POST /api/eval/batch  { modelId, level?, limit? }
+// Pulls questions from D1 (falls back to sample set if DB is empty).
+// Returns a run_id that can be used to retrieve results later.
 export async function handleBatchEval(
   request: Request,
   env: Env
 ): Promise<Response> {
-  let body: { modelId?: string };
+  let body: { modelId?: string; level?: number; limit?: number };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { modelId } = body;
+  const { modelId, level, limit = 10 } = body;
   if (!modelId) {
-    return Response.json({ error: "Missing required field: modelId" }, { status: 400 });
+    return Response.json(
+      { error: "Missing required field: modelId" },
+      { status: 400 }
+    );
   }
 
-  const results = await Promise.all(
-    SAMPLE_QUESTIONS.map(async (q) => {
-      const t0 = Date.now();
-      const aiResponse = await env.AI.run(
-        modelId as "@cf/meta/llama-3.1-8b-instruct",
-        {
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: q.question },
-          ],
-        }
+  // Load from D1; fall back to hardcoded samples if not seeded yet.
+  let questions = await getQuestions(env, { level, limit });
+  if (questions.length === 0) {
+    questions = SAMPLE_QUESTIONS.slice(0, limit);
+  }
+
+  const runId = crypto.randomUUID();
+
+  const rows = await Promise.all(
+    questions.map(async (q) => {
+      const { agentAnswer, latencyMs } = await runSingleQuestion(
+        env,
+        modelId,
+        q.question
       );
-      const latencyMs = Date.now() - t0;
-      const agentAnswer =
-        (aiResponse as { response?: string }).response?.trim() ?? "";
       const isCorrect = scoreAnswer(agentAnswer, q.expected_answer);
+
+      await saveResult(env, {
+        id: crypto.randomUUID(),
+        run_id: runId,
+        question_id: q.id,
+        level: q.level,
+        model_id: modelId,
+        agent_answer: agentAnswer,
+        expected_answer: q.expected_answer,
+        is_correct: isCorrect ? 1 : 0,
+        steps_taken: 1,
+        latency_ms: latencyMs,
+      });
+
       return { ...q, agentAnswer, isCorrect, latencyMs };
     })
   );
 
-  const correct = results.filter((r) => r.isCorrect).length;
+  const correct = rows.filter((r) => r.isCorrect).length;
   return Response.json({
+    runId,
     modelId,
-    total: results.length,
+    total: rows.length,
     correct,
-    accuracy: correct / results.length,
-    results,
+    accuracy: correct / rows.length,
+    results: rows,
   });
 }
