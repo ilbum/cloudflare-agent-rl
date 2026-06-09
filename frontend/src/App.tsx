@@ -113,11 +113,24 @@ export default function App() {
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
           >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.tier})
-              </option>
-            ))}
+            {(["fast", "balanced", "quality", "reasoning", "large"] as const).map(
+              (tier) => {
+                const group = models.filter((m) => m.tier === tier);
+                if (!group.length) return null;
+                return (
+                  <optgroup
+                    key={tier}
+                    label={tier.charAt(0).toUpperCase() + tier.slice(1)}
+                  >
+                    {group.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              }
+            )}
           </select>
         </div>
 

@@ -27,20 +27,85 @@ const SAMPLE_QUESTIONS = [
 ];
 
 export const AVAILABLE_MODELS = [
+  // Fast / cheap
   {
     id: "@cf/meta/llama-3.1-8b-instruct",
     name: "Llama 3.1 8B",
     tier: "fast",
   },
   {
+    id: "@cf/mistral/mistral-7b-instruct-v0.1",
+    name: "Mistral 7B",
+    tier: "fast",
+  },
+  {
+    id: "@cf/zai-org/glm-4.7-flash",
+    name: "GLM 4.7 Flash",
+    tier: "fast",
+  },
+  // Balanced
+  {
+    id: "@cf/meta/llama-4-scout-17b-16e-instruct",
+    name: "Llama 4 Scout 17B",
+    tier: "balanced",
+  },
+  {
+    id: "@cf/google/gemma-3-12b-it",
+    name: "Gemma 3 12B",
+    tier: "balanced",
+  },
+  {
+    id: "@cf/google/gemma-4-26b-a4b-it",
+    name: "Gemma 4 26B",
+    tier: "balanced",
+  },
+  {
+    id: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    name: "Mistral Small 3.1 24B",
+    tier: "balanced",
+  },
+  {
+    id: "@cf/meta/llama-3.2-11b-vision-instruct",
+    name: "Llama 3.2 11B Vision",
+    tier: "balanced",
+  },
+  // Quality
+  {
     id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     name: "Llama 3.3 70B (fp8)",
     tier: "quality",
   },
   {
-    id: "@cf/mistral/mistral-7b-instruct-v0.1",
-    name: "Mistral 7B",
-    tier: "cheap",
+    id: "@cf/qwen/qwen3-30b-a3b-fp8",
+    name: "Qwen3 30B (fp8)",
+    tier: "quality",
+  },
+  {
+    id: "@cf/moonshotai/kimi-k2.5",
+    name: "Kimi K2.5",
+    tier: "quality",
+  },
+  // Reasoning
+  {
+    id: "@cf/qwen/qwq-32b",
+    name: "QwQ 32B (reasoning)",
+    tier: "reasoning",
+  },
+  // Large
+  {
+    id: "@cf/openai/gpt-oss-20b",
+    name: "GPT OSS 20B",
+    tier: "quality",
+  },
+  {
+    id: "@cf/openai/gpt-oss-120b",
+    name: "GPT OSS 120B",
+    tier: "large",
+  },
+  {
+    id: "@cf/nvidia/nemotron-3-120b-a12b",
+    name: "Nemotron 120B",
+    tier: "large",
   },
 ] as const;
 
