@@ -65,22 +65,30 @@ async function runSingleQuestion(
   env: Env,
   modelId: string,
   question: string
-): Promise<{ agentAnswer: string; latencyMs: number }> {
+): Promise<{ agentAnswer: string; latencyMs: number; error?: string }> {
   const t0 = Date.now();
-  const aiResponse = await env.AI.run(
-    modelId as "@cf/meta/llama-3.1-8b-instruct",
-    {
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: question },
-      ],
-    }
-  );
-  return {
-    agentAnswer:
-      (aiResponse as { response?: string }).response?.trim() ?? "",
-    latencyMs: Date.now() - t0,
-  };
+  try {
+    const aiResponse = await env.AI.run(
+      modelId as "@cf/meta/llama-3.1-8b-instruct",
+      {
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: question },
+        ],
+      }
+    );
+    return {
+      agentAnswer:
+        (aiResponse as { response?: string }).response?.trim() ?? "",
+      latencyMs: Date.now() - t0,
+    };
+  } catch (e) {
+    return {
+      agentAnswer: "",
+      latencyMs: Date.now() - t0,
+      error: e instanceof Error ? e.message : String(e),
+    };
+  }
 }
 
 // POST /api/eval  { modelId, question, expectedAnswer }
@@ -143,39 +151,47 @@ export async function handleBatchEval(
 
   const runId = crypto.randomUUID();
 
-  const rows = await Promise.all(
-    questions.map(async (q) => {
-      const { agentAnswer, latencyMs } = await runSingleQuestion(
-        env,
-        modelId,
-        q.question
-      );
-      const isCorrect = scoreAnswer(agentAnswer, q.expected_answer);
+  // Run in batches of 3 to avoid overwhelming the AI binding.
+  const rows = [];
+  for (let i = 0; i < questions.length; i += 3) {
+    const batch = questions.slice(i, i + 3);
+    const batchResults = await Promise.all(
+      batch.map(async (q) => {
+        const { agentAnswer, latencyMs, error } = await runSingleQuestion(
+          env,
+          modelId,
+          q.question
+        );
+        const isCorrect = error ? false : scoreAnswer(agentAnswer, q.expected_answer);
 
-      await saveResult(env, {
-        id: crypto.randomUUID(),
-        run_id: runId,
-        question_id: q.id,
-        level: q.level,
-        model_id: modelId,
-        agent_answer: agentAnswer,
-        expected_answer: q.expected_answer,
-        is_correct: isCorrect ? 1 : 0,
-        steps_taken: 1,
-        latency_ms: latencyMs,
-      });
+        await saveResult(env, {
+          id: crypto.randomUUID(),
+          run_id: runId,
+          question_id: q.id,
+          level: q.level,
+          model_id: modelId,
+          agent_answer: agentAnswer,
+          expected_answer: q.expected_answer,
+          is_correct: isCorrect ? 1 : 0,
+          steps_taken: 1,
+          latency_ms: latencyMs,
+        });
 
-      return { ...q, agentAnswer, isCorrect, latencyMs };
-    })
-  );
+        return { ...q, agentAnswer, isCorrect, latencyMs, error };
+      })
+    );
+    rows.push(...batchResults);
+  }
 
   const correct = rows.filter((r) => r.isCorrect).length;
+  const errors = rows.filter((r) => r.error);
   return Response.json({
     runId,
     modelId,
     total: rows.length,
     correct,
-    accuracy: correct / rows.length,
+    accuracy: rows.length > 0 ? correct / rows.length : 0,
+    errors: errors.length > 0 ? errors.map((r) => r.error) : undefined,
     results: rows,
   });
 }
